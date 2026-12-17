@@ -1,0 +1,36 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Node & Frontend Builds
+node_modules/
+studio/frontend/dist/
+studio/desktop/build/
+studio/desktop/dist/
+*.tsbuildinfo
+
+# Cloned Upstream Repositories (installed by setup.ps1)
+repos/
+
+# User Data, Generated Audio, Voice Profiles & API Keys
+studio/data/*
+!studio/data/.gitkeep
+.env
+.env.*
+!.env.example
+
+# Compiled Executables & Installer Artifacts
+*.exe
+*.lnk
+*.spec
+*.log
+
+# OS / Editor Files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
