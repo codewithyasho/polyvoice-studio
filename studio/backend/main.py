@@ -973,6 +973,13 @@ def vb_stop():
     return voicebox_bridge.stop()
 
 
+# --- Unknown /api/* fallback (consistent in both API-only and SPA modes) ---
+
+@app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
+async def api_not_found(rest: str):
+    raise HTTPException(status_code=404, detail="API route not found")
+
+
 # --- Serve Built Frontend SPA ---
 
 FRONTEND_DIST = STUDIO_DIR / "frontend" / "dist"
