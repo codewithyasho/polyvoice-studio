@@ -1,4 +1,4 @@
-name: CI
+name: CI / CD Checks
 
 on:
   push:
@@ -6,8 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
-  frontend-build:
+  frontend:
+    name: Frontend Typecheck & Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,19 +20,44 @@ jobs:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: studio/frontend/package-lock.json
-      - name: Install and build frontend
+      - name: Install dependencies
         working-directory: studio/frontend
-        run: |
-          npm ci
-          npm run build
+        run: npm ci
+      - name: TypeScript typecheck
+        working-directory: studio/frontend
+        run: npx tsc --noEmit
+      - name: Production build
+        working-directory: studio/frontend
+        run: npm run build
 
-  backend-syntax:
+  backend-lint-and-security-tests:
+    name: Backend Lint, Syntax & Security Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Syntax check backend and desktop Python files
+      - name: Install lightweight CI dependencies
         run: |
-          python -m compileall -q studio/backend studio/desktop/desktop_app.py
+          python -m pip install --upgrade pip
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+            fastapi httpx pydantic python-multipart soundfile numpy torch pytest ruff
+      - name: Ruff lint check
+        run: ruff check studio/backend studio/desktop --select E9,F63,F7,F82
+      - name: Python bytecode compile check
+        run: python -m compileall -q studio/backend studio/desktop/desktop_app.py
+      - name: Run API security & validation tests
+        env:
+          PYTHONPATH: .
+        run: pytest -v studio/backend/tests/test_security_api.py
+
+  docker-compose-validate:
+    name: Docker & Compose Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate docker-compose.yml
+        run: docker compose config -q
+      - name: Build frontend Docker stage
+        run: docker build --target frontend-builder -t polyvoice-frontend-ci .

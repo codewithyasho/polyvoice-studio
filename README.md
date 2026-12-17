@@ -1,6 +1,10 @@
 # PolyVoice Studio
 
-A unified **Desktop & Web Multilingual Voice AI Studio** built on top of **Resemble AI Chatterbox (V2, V3, Turbo, VC)**, **Voicebox**, **Meta MMS-TTS**, **Kokoro-82M**, **Qwen3-TTS**, **Faster-Whisper**, **Parakeet TDT v3**, **Edge Neural TTS**, **Google Gemini**, and **Groq** — with first-class support for **English**, **Hindi (`हिन्दी`)**, and **Marathi (`मराठी`)**.
+[![CI / CD Checks](https://github.com/codewithyasho/polyvoice-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/codewithyasho/polyvoice-studio/actions/workflows/ci.yml)
+[![PR Automated Review](https://github.com/codewithyasho/polyvoice-studio/actions/workflows/pr-review.yml/badge.svg)](https://github.com/codewithyasho/polyvoice-studio/actions/workflows/pr-review.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-indigo.svg)](LICENSE)
+
+A unified **Desktop, Web & Docker Multilingual Voice AI Studio** built on top of **Resemble AI Chatterbox (V2, V3, Turbo, VC)**, **Voicebox**, **Meta MMS-TTS**, **Kokoro-82M**, **Qwen3-TTS**, **Faster-Whisper**, **Parakeet TDT v3**, **Edge Neural TTS**, **Google Gemini**, and **Groq** — with first-class support for **English**, **Hindi (`हिन्दी`)**, and **Marathi (`मराठी`)**.
 
 ---
 
@@ -29,8 +33,8 @@ A unified **Desktop & Web Multilingual Voice AI Studio** built on top of **Resem
 
 ### 1. Clone & Run Setup
 ```powershell
-git clone <YOUR_REPO_URL>
-cd local_voice_TTS
+git clone https://github.com/codewithyasho/polyvoice-studio.git
+cd polyvoice-studio
 powershell -ExecutionPolicy Bypass -File setup.ps1
 ```
 
@@ -41,7 +45,22 @@ powershell -ExecutionPolicy Bypass -File setup.ps1
 - **Web App:** Double-click `start_studio.bat` and open `http://127.0.0.1:7860`
 - **Native Voicebox UI:** Run `start_voicebox.ps1` and open `http://127.0.0.1:17493`
 
+### 3. Or Run with Docker
+```bash
+cp .env.example .env   # optional: add GEMINI_API_KEY / GROQ_API_KEY
+docker compose up --build
+```
+Then open `http://127.0.0.1:7860`. Generated outputs, saved voices, and HuggingFace model cache persist across restarts via Docker volumes.
+
 See [USER_GUIDE.md](USER_GUIDE.md) for a full walkthrough of every tab and engine.
+
+---
+
+## CI/CD & Pull Request Automation
+
+- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml):** Runs frontend TypeScript typecheck + Vite production build, backend Ruff lint + bytecode compile + API security/validation tests (`test_security_api.py`), and `docker compose config` + Docker frontend stage build.
+- **[`.github/workflows/pr-review.yml`](.github/workflows/pr-review.yml):** Runs PR diff hygiene checks (blocks accidental commits of `settings.json`, `.env`, `.exe`, or API key patterns), PR description checks, and dependency vulnerability review.
+- **[`.github/dependabot.yml`](.github/dependabot.yml) & [`.github/CODEOWNERS`](.github/CODEOWNERS):** Weekly dependency updates and automatic reviewer assignment (`@codewithyasho`).
 
 ---
 

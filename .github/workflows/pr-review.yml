@@ -1,0 +1,60 @@
+name: PR Automated Review & Hygiene
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  pr-hygiene-and-secret-scan:
+    name: PR Hygiene & Secret Pattern Guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for accidental secrets or forbidden files in PR diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+
+          # 1. Block forbidden files (user data, keys, binaries, venvs)
+          FORBIDDEN=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -E '^(studio/data/(settings\.json|history\.json|voices\.json|outputs/|voices/)|repos/|.*\.exe$|\.env$)' || true)
+          if [ -n "$FORBIDDEN" ]; then
+            echo "::error::Forbidden files detected in PR:"
+            echo "$FORBIDDEN"
+            exit 1
+          fi
+
+          # 2. Scan added lines for API key patterns
+          ADDED=$(git diff "$BASE_SHA" "$HEAD_SHA" -- ':!*.lock' ':!package-lock.json' | grep -E '^\+[^+]' || true)
+          if echo "$ADDED" | grep -qE '(gsk_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,}|hf_[A-Za-z0-9]{20,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)'; then
+            echo "::error::Potential secret/API key detected in PR diff!"
+            exit 1
+          fi
+          echo "PR hygiene & secret scan passed cleanly."
+
+      - name: Check PR description is present
+        shell: bash
+        run: |
+          BODY_LEN=${#PR_BODY}
+          if [ "$BODY_LEN" -lt 10 ]; then
+            echo "::warning::Please add a clear PR description explaining your changes."
+          fi
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+
+  dependency-review:
+    name: Dependency Vulnerability Review
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/dependency-review-action@v4
+        continue-on-error: true
