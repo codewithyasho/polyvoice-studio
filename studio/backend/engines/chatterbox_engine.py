@@ -12,6 +12,7 @@ import numpy as np
 import soundfile as sf
 
 from ..config import CHATTERBOX_SRC_DIR
+from .text_chunker import split_text_for_tts
 
 logger = logging.getLogger(__name__)
 
@@ -202,42 +203,63 @@ class ChatterboxManager:
         if variant.startswith("multilingual") and language not in CHATTERBOX_LANGUAGES:
             effective_lang = "hi" if language == "mr" else "en"
 
+        chunks = split_text_for_tts(text, max_chars=210)
+        if not chunks:
+            raise ValueError("Input text is empty.")
+
         with self._lock:
             model = self.get_model(variant)
-
-            with torch.inference_mode():
-                if variant.startswith("multilingual"):
-                    kwargs: dict[str, Any] = {
-                        "language_id": effective_lang,
-                        "exaggeration": exaggeration,
-                        "cfg_weight": cfg_weight,
-                        "temperature": temperature,
-                        "repetition_penalty": repetition_penalty,
-                    }
-                    if audio_prompt_path:
-                        kwargs["audio_prompt_path"] = audio_prompt_path
-                    wav = model.generate(text, **kwargs)
-                elif variant == "turbo":
-                    kwargs = {
-                        "temperature": temperature,
-                        "repetition_penalty": repetition_penalty,
-                    }
-                    if audio_prompt_path:
-                        kwargs["audio_prompt_path"] = audio_prompt_path
-                    wav = model.generate(text, **kwargs)
-                else:
-                    kwargs = {
-                        "exaggeration": exaggeration,
-                        "cfg_weight": cfg_weight,
-                        "temperature": temperature,
-                        "repetition_penalty": repetition_penalty,
-                    }
-                    if audio_prompt_path:
-                        kwargs["audio_prompt_path"] = audio_prompt_path
-                    wav = model.generate(text, **kwargs)
-
-            audio = wav.squeeze().detach().cpu().numpy().astype(np.float32)
             sr = int(getattr(model, "sr", 24000))
+
+            # Condition voice once for multi-chunk synthesis so every sentence keeps the same voice
+            prompt_for_chunk = audio_prompt_path
+            if len(chunks) > 1 and audio_prompt_path and hasattr(model, "prepare_conditionals"):
+                model.prepare_conditionals(audio_prompt_path, exaggeration=exaggeration)
+                prompt_for_chunk = None
+
+            audio_segments: list[np.ndarray] = []
+            with torch.inference_mode():
+                for idx, (chunk_text, pause_ms) in enumerate(chunks):
+                    logger.info("[Chatterbox %s] Chunk %d/%d (%d chars)", variant, idx + 1, len(chunks), len(chunk_text))
+                    if variant.startswith("multilingual"):
+                        kwargs: dict[str, Any] = {
+                            "language_id": effective_lang,
+                            "exaggeration": exaggeration,
+                            "cfg_weight": cfg_weight,
+                            "temperature": temperature,
+                            "repetition_penalty": repetition_penalty,
+                        }
+                        if prompt_for_chunk:
+                            kwargs["audio_prompt_path"] = prompt_for_chunk
+                        wav = model.generate(chunk_text, **kwargs)
+                    elif variant == "turbo":
+                        kwargs = {
+                            "temperature": temperature,
+                            "repetition_penalty": repetition_penalty,
+                        }
+                        if prompt_for_chunk:
+                            kwargs["audio_prompt_path"] = prompt_for_chunk
+                        wav = model.generate(chunk_text, **kwargs)
+                    else:
+                        kwargs = {
+                            "exaggeration": exaggeration,
+                            "cfg_weight": cfg_weight,
+                            "temperature": temperature,
+                            "repetition_penalty": repetition_penalty,
+                        }
+                        if prompt_for_chunk:
+                            kwargs["audio_prompt_path"] = prompt_for_chunk
+                        wav = model.generate(chunk_text, **kwargs)
+
+                    seg = wav.squeeze().detach().cpu().numpy().astype(np.float32).reshape(-1)
+                    if len(seg) > 0:
+                        audio_segments.append(seg)
+                        if pause_ms > 0:
+                            audio_segments.append(np.zeros(int(sr * pause_ms / 1000), dtype=np.float32))
+
+            if not audio_segments:
+                raise RuntimeError("Chatterbox produced empty audio output.")
+            audio = np.concatenate(audio_segments)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         sf.write(str(output_path), audio, sr)
         return {
